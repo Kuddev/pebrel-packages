@@ -1,0 +1,44 @@
+name: Nix
+
+on:
+  push:
+    paths:
+      - 'nix/**'
+      - '.github/workflows/nix.yml'
+  pull_request:
+    paths:
+      - 'nix/**'
+      - '.github/workflows/nix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build and check the version, hook and desktop entry
+        run: |
+          docker run --rm -i \
+            --volume "$GITHUB_WORKSPACE/nix:/src:ro" \
+            --env 'NIX_CONFIG=experimental-features = nix-command flakes' \
+            nixos/nix:latest bash -euo pipefail -s <<'BASH'
+          out=$(nix build --no-write-lock-file --no-link --print-out-paths -L 'path:/src#pebrel')
+          version=$("$out/bin/pebrel" --version)
+          echo "$version"
+          [[ "$version" =~ (^|[^0-9.])2\.7\.2([^0-9.]|$) ]]
+          test -x "$out/bin/pebrel-hook"
+
+          id=io.github.kuddev.pebrel
+          desktop="$out/share/applications/$id.desktop"
+          test -s "$desktop"
+          [[ "$(<"$desktop")" == *"Exec=pebrel %f"* ]]
+          [[ "$(<"$desktop")" == *"Icon=$id"* ]]
+          test -s "$out/share/icons/hicolor/256x256/apps/$id.png"
+          test -s "$out/share/metainfo/$id.metainfo.xml"
+          BASH
