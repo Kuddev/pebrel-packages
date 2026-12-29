@@ -27,7 +27,8 @@ if ($LASTEXITCODE) {throw 'Could not pin Scoop'}
 & $scoop config use_external_7zip true
 git clone -q https://github.com/Kuddev/scoop-bucket $localBucket
 git -C $localBucket switch -c acceptance 62b5631c0779cf2219dfe44edb17b6e3e4227052
-& $scoop bucket add acceptance "$localBucket"
+git clone -q --no-local $localBucket "$env:SCOOP\buckets\acceptance"
+if ($LASTEXITCODE) {throw 'Staging the isolated bucket failed'}
 & $scoop install acceptance/pebrel
 $app = "$env:SCOOP\apps\pebrel\current"
 Require-CLI $app '1.9.1'
