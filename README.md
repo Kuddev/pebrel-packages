@@ -1,5 +1,11 @@
 # Pebrel Linux packages
 
+| Distribution | Installation | Architecture |
+| --- | --- | --- |
+| [Arch Linux](arch/README.md) | [pacman package](https://github.com/Kuddev/pebrel-packages/releases/tag/arch-2.7.2-1) or `makepkg -si` from the recipe | x86_64 |
+| [Nix / NixOS](nix/README.md) | `nix profile add 'github:Kuddev/pebrel-packages?dir=nix#pebrel'` | x86_64-linux |
+| Fedora 44 | Local RPM, see below | x86_64 |
+
 [Download the Fedora x86_64 RPM](https://github.com/Kuddev/pebrel-packages/releases/download/fedora-2.7.2-1/Pebrel-v2.7.2-linux-x64-preview.rpm) · [Checksums](https://github.com/Kuddev/pebrel-packages/releases/download/fedora-2.7.2-1/SHA256SUMS) · [Upstream releases](https://github.com/Kuddev/pebrel/releases)
 
 The 2.7.2 companion package contains the unchanged `pebrel` and `pebrel-hook` binaries from the [official release](https://github.com/Kuddev/pebrel/releases/tag/v2.7.2). It is an unsigned local RPM, not a subscription to a software repository. It is **not** a new application version. The original release assets have not changed.
