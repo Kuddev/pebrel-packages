@@ -1,6 +1,7 @@
 $ErrorActionPreference='Stop'
 $env:SCOOP = "$env:RUNNER_TEMP\scoop"
 $env:XDG_CONFIG_HOME = "$env:RUNNER_TEMP\scoop-config"
+New-Item -ItemType Directory -Force -Path "$env:SCOOP\shims", "$env:SCOOP\buckets", $env:XDG_CONFIG_HOME | Out-Null
 $env:Path = "$env:SCOOP\shims;$env:Path"
 $localBucket = "$env:RUNNER_TEMP\local-bucket"
 $scoop = "$env:SCOOP\apps\scoop\current\bin\scoop.ps1"
@@ -22,7 +23,8 @@ git -C "$env:SCOOP\apps\scoop\current" checkout -q fdd8f6a77e42e9650a53b0a6f033b
 if ($LASTEXITCODE) {throw 'Could not pin Scoop'}
 & $scoop config last_update (Get-Date -Format o)
 & $scoop config aria2-enabled false
-& $scoop config use_lessmsi false
+& $scoop config no_junction false
+& $scoop config use_external_7zip true
 git clone -q https://github.com/Kuddev/scoop-bucket $localBucket
 git -C $localBucket switch -c acceptance 62b5631c0779cf2219dfe44edb17b6e3e4227052
 & $scoop bucket add acceptance "$localBucket"
