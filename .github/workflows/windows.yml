@@ -1,0 +1,48 @@
+name: Windows package acceptance
+on:
+  push:
+    branches: [test/windows-272]
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Inno and WinGet on the native architecture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+          $setup = "$env:RUNNER_TEMP\setup.exe"
+          $url = "https://github.com/Kuddev/pebrel/releases/download/v2.7.2/Pebrel-v2.7.2-windows-$arch-setup.exe"
+          $text = Get-Content dist-checks/winget/Kuddev.Pebrel.installer.yaml -Raw
+          if ($text -notmatch "Architecture: $arch\s+InstallerUrl: $([regex]::Escape($url))\s+InstallerSha256: ([A-F0-9]{64})") {throw 'Incorrect installer URL'}
+          $digest=$Matches[1]
+          curl.exe -fsSL --retry 3 -o $setup $url
+          if ((Get-FileHash $setup).Hash -ne $digest) { throw 'setup SHA256' }
+          if (Get-Command winget -ErrorAction SilentlyContinue) {
+            winget --version
+            winget validate --manifest dist-checks/winget
+            if ($LASTEXITCODE -ne 0) { throw 'WinGet validation failed' }
+          }
+          $proc = Start-Process $setup -Wait -PassThru -ArgumentList '/VERYSILENT /SP- /SUPPRESSMSGBOXES /NORESTART'
+          if ($proc.ExitCode -ne 0) {throw "setup exit: $($proc.ExitCode)"}
+          $app = "$env:LOCALAPPDATA\Programs\Pebrel"
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{61022144-7D0A-4E54-94F2-C329A8F58656}_is1'
+          $entry = Get-ItemProperty $key
+          if ($entry.DisplayVersion -ne '2.7.2' -or $entry.DisplayName -ne 'Pebrel 2.7.2') { throw 'ARP registration' }
+          if ((& "$app\pebrel.com" --version | Out-String) -notmatch '2\.7\.2') {throw 'Installed CLI'}
+          $proc = Start-Process "$app\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          if ($proc.ExitCode -ne 0 -or (Test-Path $key)) {throw 'Inno uninstall'}
+      - name: Install and upgrade with the real Scoop package manager
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./dist-checks/scoop.ps1
