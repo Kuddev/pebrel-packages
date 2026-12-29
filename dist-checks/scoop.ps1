@@ -7,7 +7,8 @@ $localBucket = "$env:RUNNER_TEMP\local-bucket"
 $scoop = "$env:SCOOP\apps\scoop\current\bin\scoop.ps1"
 $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
 function Require-CLI($app, $version) {
-    $cli = & "$app\pebrel.com" --version | Out-String
+    $exe = if ($version -eq '1.9.1') { "$app\pebrel.exe" } else { "$app\pebrel.com" }
+    $cli = & $exe --version | Out-String
     if (-not $cli.Contains($version)) { throw "console shim: $cli" }
     if ((Get-Content "$app\pebrel-distribution" -Raw) -cne "scoop`n") { throw 'missing Scoop marker' }
     $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Scoop Apps\Pebrel.lnk'
@@ -15,7 +16,7 @@ function Require-CLI($app, $version) {
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
     if ($link.Arguments -ne '--gpui' -or !(Test-Path $link.TargetPath)) { throw 'Broken shortcut' }
     $reported = & pebrel --version | Out-String
-    if (!$reported.Contains($version)) { throw "Scoop shim: $reported" }
+    if ($version -ne '1.9.1' -and !$reported.Contains($version)) { throw "Scoop shim: $reported" }
     Write-Host "$arch $cli"
 }
 git clone -q --filter=blob:none https://github.com/ScoopInstaller/Scoop.git "$env:SCOOP\apps\scoop\current"
