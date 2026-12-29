@@ -1,0 +1,82 @@
+name: Validate Pebrel WinGet proposal
+'on':
+  push:
+    branches: [test/native-winget]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate the complete 2.7.2 manifest with native WinGet
+        shell: pwsh
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $arch = $env:TARGET_ARCH
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne $arch) {
+            throw "Expected a native $arch runner"
+          }
+          $work = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+          $manifest = Join-Path $work '2.7.2'
+          $cli = Join-Path $work 'cli'
+          $release = 'https://github.com/microsoft/winget-cli/releases/download/v1.30.320'
+
+          function Get-VerifiedArchive($name, $sha256, $destination) {
+            $file = Join-Path $work $name
+            Invoke-WebRequest -Uri "$release/$name" -OutFile $file -MaximumRetryCount 3 -RetryIntervalSec 5
+            if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $sha256) {
+              throw "SHA-256 mismatch for $name"
+            }
+            [IO.Compression.ZipFile]::ExtractToDirectory($file, $destination)
+          }
+
+          try {
+            New-Item -ItemType Directory -Path $manifest -Force | Out-Null
+            Copy-Item -LiteralPath 'winget/Kuddev.Pebrel.yaml', 'winget/Kuddev.Pebrel.locale.en-US.yaml', 'winget/Kuddev.Pebrel.locale.zh-CN.yaml' -Destination $manifest
+            Copy-Item -LiteralPath 'proposed.yaml' -Destination "$manifest/Kuddev.Pebrel.installer.yaml"
+
+            # Validation alone can also succeed with just the original x64 entry.
+            $proposal = (Get-Content -Raw -LiteralPath 'proposed.yaml').Replace("`r`n", "`n")
+            $assets = (Invoke-RestMethod 'https://api.github.com/repos/Kuddev/pebrel/releases/tags/v2.7.2').assets
+            foreach ($target in 'x64', 'arm64') {
+              $asset = @($assets | Where-Object name -CEQ "Pebrel-v2.7.2-windows-$target-setup.exe")
+              if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[a-f0-9]{64}$') {
+                throw "Missing or invalid $target release asset"
+              }
+              $hash = $asset[0].digest.Substring(7).ToUpperInvariant()
+              $entry = "- Architecture: $target`n  InstallerUrl: $($asset[0].browser_download_url)`n  InstallerSha256: $hash`n"
+              if (!$proposal.Contains($entry)) { throw "Incorrect $target installer entry" }
+            }
+
+            # Use the full native MSIX and its app-local VC++ runtime, independent of PATH.
+            Get-VerifiedArchive 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle' 'b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c' "$work/bundle"
+            Get-VerifiedArchive 'DesktopAppInstaller_Dependencies.zip' '30201a7a84d2204ec2f22729794f86f726cde5c6f33437d1e54a2bc113b500a0' "$work/deps"
+            [IO.Compression.ZipFile]::ExtractToDirectory("$work/bundle/AppInstaller_$arch.msix", $cli)
+            $runtime = "$work/deps/$arch/Microsoft.VCLibs.140.00.UWPDesktop_14.0.33728.0_$arch.appx"
+            [IO.Compression.ZipFile]::ExtractToDirectory($runtime, "$work/vclibs")
+            Copy-Item -Path "$work/vclibs/*.dll" -Destination $cli
+
+            & "$cli/winget.exe" --version
+            if ($LASTEXITCODE -ne 0) { throw "WinGet failed to start ($LASTEXITCODE)" }
+            & "$cli/winget.exe" validate --manifest $manifest
+            if ($LASTEXITCODE -ne 0) { throw "WinGet validation failed ($LASTEXITCODE)" }
+          } finally {
+            if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+          }
