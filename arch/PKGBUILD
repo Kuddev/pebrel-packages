@@ -1,0 +1,38 @@
+pkgname=pebrel-bin
+pkgver=2.7.2
+pkgrel=1
+pkgdesc='GPU-accelerated terminal for local and remote workflows (Linux Preview)'
+arch=('x86_64')
+url='https://github.com/Kuddev/pebrel'
+license=('GPL-3.0-or-later')
+depends=(
+  'glibc' 'libgcc' 'libstdc++' 'dbus'
+  'libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'wayland'
+  'libglvnd' 'vulkan-icd-loader'
+  'gstreamer' 'gst-plugins-base' 'gst-plugins-good' 'gst-libav'
+)
+optdepends=(
+  'libsecret: secret-tool for storing credentials'
+  'gnome-keyring: Secret Service provider'
+)
+provides=("pebrel=$pkgver")
+conflicts=('pebrel' 'pebrel-preview')
+options=('!strip' '!debug')
+
+_deb="Pebrel-v${pkgver}-linux-x64-preview.deb"
+source=("$url/releases/download/v$pkgver/$_deb")
+noextract=("$_deb")
+sha256sums=('b23add4f4bdf5d4726facdd96298984ebafc29e1a07f39010668fd0b3ee4d2fc')
+
+package() {
+  # Only unpack the data archive. Debian control files stay in the .deb.
+  bsdtar -xf "$srcdir/$_deb" -C "$srcdir" data.tar.zst
+  bsdtar -xf "$srcdir/data.tar.zst" -C "$pkgdir" ./usr
+  mv "$pkgdir/usr/share/zsh/vendor-completions" "$pkgdir/usr/share/zsh/site-functions"
+
+  cd "$pkgdir"
+  sha256sum -c - <<'SUMS'
+1b54d0b5d31ab6c63c449733114d7d9f72eabbf329f41bbba804a5a100163e4a  usr/bin/pebrel
+9d621b73d51f36423f3956317b10bed52568e712058e59122d751e3fe6e239de  usr/bin/pebrel-hook
+SUMS
+}
